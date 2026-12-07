@@ -14,7 +14,7 @@ export class MessageStorage {
     this.lockService = lockService || new LockService(dataDir);
   }
 
-  private getMessagesFilePath(roomName: string): string {
+  getMessagesFilePath(roomName: string): string {
     return path.join(this.dataDir, 'rooms', roomName, 'messages.jsonl');
   }
 

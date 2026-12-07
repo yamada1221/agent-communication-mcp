@@ -75,12 +75,35 @@ export class MessageService {
     };
   }
 
+  // Fingerprint (mtime/size/inode) of each room's messages file as of the last read.
+  // Writes from other processes (another MCP server instance, external tools)
+  // never call sendMessage() here, so the cache must also be invalidated when
+  // the file itself changes.
+  private roomFileFingerprints = new Map<string, string>();
+
+  private async invalidateIfRoomFileChanged(roomName: string): Promise<void> {
+    let fingerprint = 'missing';
+    try {
+      const st = await fs.stat(this.storage.getMessagesFilePath(roomName));
+      fingerprint = `${st.mtimeMs}:${st.size}:${st.ino}`;
+    } catch {
+      // File does not exist yet
+    }
+    if (this.roomFileFingerprints.get(roomName) !== fingerprint) {
+      this.cache.clear(roomName);
+      this.roomFileFingerprints.set(roomName, fingerprint);
+    }
+  }
+
   async getMessages(params: GetMessagesParams): Promise<MessageListResponse> {
     // Validate input parameters
     const validatedParams = MessageValidator.validateGetMessages(params);
-    
+
     // Room existence check is handled by MessagingAdapter
-    
+
+    // Drop cached results if the file was changed by another process
+    await this.invalidateIfRoomFileChanged(validatedParams.roomName);
+
     // Check cache first
     const cachedResult = this.cache.get(validatedParams);
     if (cachedResult) {
